@@ -1,6 +1,6 @@
 # Converting Wizard
 
-Offline converter for images, audio and video on Windows. Drop files in, pick a format, press `Convert`. ffmpeg does the work and nothing leaves the machine.
+Offline converter for images, audio and video. Drop files in, pick a format, press `Convert`.
 
 ## Use
 
