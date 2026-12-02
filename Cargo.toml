@@ -1,0 +1,28 @@
+[package]
+name = "converting-wizard"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.74"
+description = "Extremely fast, fully offline file converter."
+authors = ["WildschweinF"]
+license = "MIT"
+repository = "https://github.com/WildschweinF72/Converting-Wizard"
+readme = "README.md"
+keywords = ["converter", "ffmpeg", "media", "image", "video"]
+categories = ["multimedia"]
+exclude = [".github", "dist"]
+
+[dependencies]
+eframe = "0.27.2"
+rfd = "0.17.2"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+incremental = false
+
+[profile.dev]
+opt-level = 1

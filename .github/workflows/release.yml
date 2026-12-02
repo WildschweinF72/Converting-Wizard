@@ -1,0 +1,112 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  archive:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            archive: tar.gz
+            name: linux
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            archive: tar.gz
+            name: macos-arm64
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            archive: tar.gz
+            name: macos-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: linux window deps
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: build
+        run: cargo build --release --target ${{ matrix.target }}
+      - name: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          name="converting-wizard-${version}-${{ matrix.name }}"
+          mkdir -p package
+          if [ -f "target/${{ matrix.target }}/release/converting-wizard.exe" ]; then
+            cp "target/${{ matrix.target }}/release/converting-wizard.exe" "package/Converting Wizard.exe"
+          else
+            cp "target/${{ matrix.target }}/release/converting-wizard" "package/Converting Wizard"
+          fi
+          cp README.md LICENSE package/
+          if [ "${{ matrix.archive }}" = "zip" ]; then
+            7z a -tzip "${name}.zip" ./package/* > /dev/null
+          else
+            tar czf "${name}.tar.gz" -C package .
+          fi
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: converting-wizard-*
+          generate_release_notes: true
+
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: build
+        run: cargo build --release
+      - name: stage
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp "target/release/converting-wizard.exe" "dist/Converting Wizard.exe"
+          cp README.md LICENSE dist/
+          curl -fsSL -o ffmpeg.zip https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip
+          7z e -y -odist ffmpeg.zip "*/bin/ffmpeg.exe" > /dev/null
+          ls -l dist
+      - name: portable zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          mkdir -p portable
+          cp "dist/Converting Wizard.exe" portable/
+          cp dist/ffmpeg.exe portable/
+          cp README.md LICENSE portable/
+          7z a -tzip "dist/converting-wizard-${version}-win64-portable.zip" ./portable/* > /dev/null
+      - name: install inno setup
+        run: choco install innosetup --no-progress -y
+      - name: installer
+        shell: bash
+        env:
+          MSYS2_ARG_CONV_EXCL: "*"
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          if [ ! -f "$iscc" ]; then
+            iscc="$(command -v iscc)"
+          fi
+          "$iscc" "/DMyAppVersion=${version}" "installer/windows.iss"
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/Converting-Wizard-*-Setup.exe
+            dist/converting-wizard-*-win64-portable.zip
+          generate_release_notes: true
